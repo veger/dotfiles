@@ -1,0 +1,30 @@
+#!/bin/sh
+# Wrapper around gh: "gh --token <name> ..." runs gh with the token that is
+# stored in the keyring under that name. Without --token, gh uses its own login.
+#
+# Store a token (it asks for the value, so it stays out of the shell history):
+#   secret-tool store --label='gh my-token' service gh name my-token
+
+# Find the real gh: the first one in PATH that isn't this script.
+self_dir=$(cd "$(dirname "$0")" && pwd -P)
+real=
+IFS=:
+for dir in $PATH; do
+    [ "$(cd "$dir" 2>/dev/null && pwd -P)" = "$self_dir" ] && continue
+    if [ -x "$dir/gh" ]; then
+        real=$dir/gh
+        break
+    fi
+done
+unset IFS
+[ -n "$real" ] || { echo "gh: the real gh is not in PATH" >&2; exit 127; }
+
+if [ "$1" = "--token" ]; then
+    [ -n "$2" ] || { echo "gh: --token needs a name" >&2; exit 2; }
+    token=$(secret-tool lookup service gh name "$2" 2>/dev/null)
+    [ -n "$token" ] || { echo "gh: no token '$2' in the keyring (locked?)" >&2; exit 2; }
+    shift 2
+    GH_TOKEN=$token exec "$real" "$@"
+fi
+
+exec "$real" "$@"
